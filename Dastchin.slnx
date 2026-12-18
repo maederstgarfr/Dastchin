@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Dastchin.Application/Dastchin.Application.csproj" />
+    <Project Path="src/Dastchin.Domain/Dastchin.Domain.csproj" />
+    <Project Path="src/Dastchin.Infrastructure/Dastchin.Infrastructure.csproj" />
+    <Project Path="src/Dastchin.Web/Dastchin.Web.csproj" />
+  </Folder>
+</Solution>
