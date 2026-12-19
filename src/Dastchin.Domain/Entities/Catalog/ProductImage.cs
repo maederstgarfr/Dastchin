@@ -18,15 +18,16 @@ public sealed class ProductImage : Entity
     public bool IsPrimary { get; private set; }
 
     // Create a new product image
-    public ProductImage(
+    internal ProductImage(
         Guid productId,
         string imageUrl,
-        string? altText = null,
-        int sortOrder = 0,
-        bool isPrimary = false)
+        string? altText,
+        int sortOrder,
+        bool isPrimary)
     {
         if (productId == Guid.Empty)
-            throw new ArgumentException("Product ID cannot be empty.", nameof(productId));
+            throw new ArgumentException(
+                "Product ID cannot be empty.", nameof(productId));
 
         ProductId = productId;
 
@@ -37,19 +38,36 @@ public sealed class ProductImage : Entity
     }
 
     // Update image information
-    public void UpdateImage(string imageUrl, string? altText)
+    internal void UpdateImage(string imageUrl, string? altText)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(imageUrl);
 
-        ImageUrl = imageUrl.Trim();
-        AltText = altText?.Trim();
+        var normalizedUrl = imageUrl.Trim();
+
+        if (normalizedUrl.Length > 2048)
+            throw new ArgumentException(
+                "Image URL cannot exceed 2048 characters.",
+                nameof(imageUrl));
+
+        if (altText?.Length > 300)
+            throw new ArgumentException(
+                "Alt text cannot exceed 300 characters.",
+                nameof(altText));
+
+        ImageUrl = normalizedUrl;
+
+        AltText = string.IsNullOrWhiteSpace(altText)
+            ? null
+            : altText.Trim();
     }
 
-    // Update image display order
-    public void UpdateSortOrder(int sortOrder)
+    // Change image display order
+    internal void UpdateSortOrder(int sortOrder)
     {
         if (sortOrder < 0)
-            throw new ArgumentOutOfRangeException(nameof(sortOrder));
+            throw new ArgumentOutOfRangeException(
+                nameof(sortOrder),
+                "Sort order cannot be negative.");
 
         SortOrder = sortOrder;
     }
