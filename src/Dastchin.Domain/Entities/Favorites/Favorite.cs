@@ -3,7 +3,7 @@ using Dastchin.Domain.Common;
 namespace Dastchin.Domain.Entities.Favorites;
 
 /// <summary>
-/// Represents a product added to a customer's favorites.
+/// Represents a customer's favorite product.
 /// </summary>
 public sealed class Favorite : AggregateRoot
 {
@@ -13,18 +13,25 @@ public sealed class Favorite : AggregateRoot
 
     public DateTimeOffset CreatedAt { get; private set; }
 
-    // Add a product to customer favorites
+    private Favorite()
+    {
+        // Required by EF Core.
+    }
+
     public Favorite(Guid customerId, Guid productId)
     {
         if (customerId == Guid.Empty)
-            throw new ArgumentException("Customer ID cannot be empty.", nameof(customerId));
+            throw new ArgumentException(
+                "Customer ID cannot be empty.",
+                nameof(customerId));
 
         if (productId == Guid.Empty)
-            throw new ArgumentException("Product ID cannot be empty.", nameof(productId));
+            throw new ArgumentException(
+                "Product ID cannot be empty.",
+                nameof(productId));
 
         CustomerId = customerId;
         ProductId = productId;
-
         CreatedAt = DateTimeOffset.UtcNow;
     }
 }

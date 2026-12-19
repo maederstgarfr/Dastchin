@@ -1,5 +1,6 @@
 using Dastchin.Domain.Common;
 using Dastchin.Domain.Enums;
+using Dastchin.Domain.Events;
 using Dastchin.Domain.ValueObjects;
 
 namespace Dastchin.Domain.Entities.Payments;
@@ -29,20 +30,28 @@ public sealed class Payment : AggregateRoot
 
     public DateTimeOffset? RefundedAt { get; private set; }
 
-    // Create a new payment attempt
+    private Payment()
+    {
+        // Required by EF Core.
+    }
+
     public Payment(
         Guid orderId,
         Money amount,
         string provider)
     {
         if (orderId == Guid.Empty)
-            throw new ArgumentException("Order ID cannot be empty.", nameof(orderId));
+            throw new ArgumentException(
+                "Order ID cannot be empty.",
+                nameof(orderId));
 
         ArgumentNullException.ThrowIfNull(amount);
         ArgumentException.ThrowIfNullOrWhiteSpace(provider);
 
         if (amount.Amount <= 0)
-            throw new ArgumentException("Payment amount must be greater than zero.");
+            throw new ArgumentOutOfRangeException(
+                nameof(amount),
+                "Payment amount must be greater than zero.");
 
         OrderId = orderId;
         Amount = amount;
@@ -52,59 +61,73 @@ public sealed class Payment : AggregateRoot
         CreatedAt = DateTimeOffset.UtcNow;
     }
 
-    // Store the payment gateway authority
     public void SetAuthority(string authority)
     {
         EnsurePending();
         ArgumentException.ThrowIfNullOrWhiteSpace(authority);
 
+        if (!string.IsNullOrWhiteSpace(Authority))
+            throw new InvalidOperationException(
+                "Payment authority has already been assigned.");
+
         Authority = authority.Trim();
     }
 
-    // Mark the payment as successful
     public void MarkAsSuccessful(string transactionId)
     {
         EnsurePending();
         ArgumentException.ThrowIfNullOrWhiteSpace(transactionId);
 
+        var normalizedTransactionId = transactionId.Trim();
+
         Status = PaymentStatus.Successful;
-        TransactionId = transactionId.Trim();
+        TransactionId = normalizedTransactionId;
         FailureReason = null;
         CompletedAt = DateTimeOffset.UtcNow;
+
+        AddDomainEvent(new PaymentSucceededEvent(
+            Id,
+            OrderId,
+            Amount,
+            normalizedTransactionId));
     }
 
-    // Mark the payment as failed
     public void MarkAsFailed(string reason)
     {
         EnsurePending();
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
 
+        var normalizedReason = reason.Trim();
+
         Status = PaymentStatus.Failed;
-        FailureReason = reason.Trim();
+        FailureReason = normalizedReason;
         CompletedAt = DateTimeOffset.UtcNow;
+
+        AddDomainEvent(new PaymentFailedEvent(
+            Id,
+            OrderId,
+            normalizedReason));
     }
 
-    // Mark the payment as refunded
-    // Mark the payment as refunded
     public void MarkAsRefunded()
     {
         if (Status != PaymentStatus.Successful)
-        {
             throw new InvalidOperationException(
                 "Only successful payments can be refunded.");
-        }
 
         Status = PaymentStatus.Refunded;
         RefundedAt = DateTimeOffset.UtcNow;
+
+        AddDomainEvent(new PaymentRefundedEvent(
+            Id,
+            OrderId,
+            Amount));
     }
 
-    // Ensure the payment is still pending
     private void EnsurePending()
     {
         if (Status != PaymentStatus.Pending)
-        {
             throw new InvalidOperationException(
                 "Only pending payments can be updated.");
-        }
     }
 }

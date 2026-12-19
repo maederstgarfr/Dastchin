@@ -1,5 +1,6 @@
 using Dastchin.Domain.Common;
 using Dastchin.Domain.Enums;
+using Dastchin.Domain.Events;
 using Dastchin.Domain.ValueObjects;
 
 namespace Dastchin.Domain.Entities.Orders;
@@ -23,17 +24,25 @@ public sealed class Order : AggregateRoot
 
     public DateTimeOffset? UpdatedAt { get; private set; }
 
-    // Create a new customer order
+    private Order()
+    {
+        // Required by EF Core.
+    }
+
     public Order(Guid customerId, string orderNumber, Money totalAmount)
     {
         if (customerId == Guid.Empty)
-            throw new ArgumentException("Customer ID cannot be empty.", nameof(customerId));
+            throw new ArgumentException(
+                "Customer ID cannot be empty.",
+                nameof(customerId));
 
         ArgumentException.ThrowIfNullOrWhiteSpace(orderNumber);
         ArgumentNullException.ThrowIfNull(totalAmount);
 
         if (totalAmount.Amount <= 0)
-            throw new ArgumentException("Order total must be greater than zero.");
+            throw new ArgumentOutOfRangeException(
+                nameof(totalAmount),
+                "Order total must be greater than zero.");
 
         CustomerId = customerId;
         OrderNumber = orderNumber.Trim();
@@ -43,7 +52,6 @@ public sealed class Order : AggregateRoot
         CreatedAt = DateTimeOffset.UtcNow;
     }
 
-    // Mark the order as paid
     public void MarkAsPaid()
     {
         EnsureStatus(OrderStatus.PendingPayment);
@@ -51,9 +59,10 @@ public sealed class Order : AggregateRoot
         Status = OrderStatus.Paid;
         PaidAt = DateTimeOffset.UtcNow;
         UpdatedAt = DateTimeOffset.UtcNow;
+
+        AddDomainEvent(new OrderPaidEvent(Id, CustomerId));
     }
 
-    // Mark the order as partially fulfilled
     public void MarkAsPartiallyFulfilled()
     {
         EnsureStatus(OrderStatus.Paid);
@@ -62,11 +71,11 @@ public sealed class Order : AggregateRoot
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    // Complete the order
     public void Complete()
     {
-        if (Status != OrderStatus.Paid &&
-            Status != OrderStatus.PartiallyFulfilled)
+        if (Status is not (
+            OrderStatus.Paid or
+            OrderStatus.PartiallyFulfilled))
         {
             throw new InvalidOperationException(
                 "Only paid or partially fulfilled orders can be completed.");
@@ -74,23 +83,26 @@ public sealed class Order : AggregateRoot
 
         Status = OrderStatus.Completed;
         UpdatedAt = DateTimeOffset.UtcNow;
+
+        AddDomainEvent(new OrderCompletedEvent(Id, CustomerId));
     }
 
-    // Cancel an unpaid order
     public void Cancel()
     {
         EnsureStatus(OrderStatus.PendingPayment);
 
         Status = OrderStatus.Cancelled;
         UpdatedAt = DateTimeOffset.UtcNow;
+
+        AddDomainEvent(new OrderCancelledEvent(Id, CustomerId));
     }
 
-    // Mark the order as refunded
     public void MarkAsRefunded()
     {
-        if (Status != OrderStatus.Paid &&
-            Status != OrderStatus.PartiallyFulfilled &&
-            Status != OrderStatus.Completed)
+        if (Status is not (
+            OrderStatus.Paid or
+            OrderStatus.PartiallyFulfilled or
+            OrderStatus.Completed))
         {
             throw new InvalidOperationException(
                 "This order cannot be refunded in its current status.");
@@ -98,9 +110,10 @@ public sealed class Order : AggregateRoot
 
         Status = OrderStatus.Refunded;
         UpdatedAt = DateTimeOffset.UtcNow;
+
+        AddDomainEvent(new OrderRefundedEvent(Id, CustomerId));
     }
 
-    // Validate the current order status
     private void EnsureStatus(OrderStatus expectedStatus)
     {
         if (Status != expectedStatus)

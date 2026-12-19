@@ -1,5 +1,6 @@
 using Dastchin.Domain.Common;
 using Dastchin.Domain.Enums;
+using Dastchin.Domain.Events;
 
 namespace Dastchin.Domain.Entities.Stores;
 
@@ -9,20 +10,18 @@ namespace Dastchin.Domain.Entities.Stores;
 public sealed class Store : AggregateRoot
 {
     public Guid OwnerId { get; private set; }
-
     public string Name { get; private set; } = string.Empty;
-
     public string? Description { get; private set; }
-
     public string? LogoUrl { get; private set; }
-
     public StoreStatus Status { get; private set; }
-
     public DateTimeOffset CreatedAt { get; private set; }
-
     public DateTimeOffset? UpdatedAt { get; private set; }
 
-    // Create a new store
+    private Store()
+    {
+        // Required by EF Core.
+    }
+
     public Store(
         Guid ownerId,
         string name,
@@ -30,41 +29,44 @@ public sealed class Store : AggregateRoot
         string? logoUrl = null)
     {
         if (ownerId == Guid.Empty)
-            throw new ArgumentException("Owner ID cannot be empty.", nameof(ownerId));
+            throw new ArgumentException(
+                "Owner ID cannot be empty.",
+                nameof(ownerId));
 
         OwnerId = ownerId;
-
         UpdateInfo(name, description, logoUrl);
 
         Status = StoreStatus.PendingApproval;
         CreatedAt = DateTimeOffset.UtcNow;
     }
 
-    // Update store information
     public void UpdateInfo(
         string name,
         string? description,
         string? logoUrl)
     {
+        if (Status is StoreStatus.Closed or StoreStatus.Rejected)
+            throw new InvalidOperationException(
+                "Closed or rejected stores cannot be updated.");
+
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
         Name = name.Trim();
-        Description = description?.Trim();
-        LogoUrl = logoUrl?.Trim();
-
+        Description = NormalizeOptionalText(description);
+        LogoUrl = NormalizeOptionalText(logoUrl);
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    // Approve the store
     public void Approve()
     {
         EnsureStatus(StoreStatus.PendingApproval);
 
         Status = StoreStatus.Active;
         UpdatedAt = DateTimeOffset.UtcNow;
+
+        AddDomainEvent(new StoreApprovedEvent(Id, OwnerId));
     }
 
-    // Reject the store
     public void Reject()
     {
         EnsureStatus(StoreStatus.PendingApproval);
@@ -73,7 +75,6 @@ public sealed class Store : AggregateRoot
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    // Suspend an active store
     public void Suspend()
     {
         EnsureStatus(StoreStatus.Active);
@@ -82,7 +83,6 @@ public sealed class Store : AggregateRoot
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    // Reactivate a suspended store
     public void Reactivate()
     {
         EnsureStatus(StoreStatus.Suspended);
@@ -91,23 +91,27 @@ public sealed class Store : AggregateRoot
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    // Close the store
     public void Close()
     {
-        if (Status == StoreStatus.Closed)
-            throw new InvalidOperationException("Store is already closed.");
+        if (Status is not (StoreStatus.Active or StoreStatus.Suspended))
+            throw new InvalidOperationException(
+                "Only active or suspended stores can be closed.");
 
         Status = StoreStatus.Closed;
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    // Validate the current store status
     private void EnsureStatus(StoreStatus expectedStatus)
     {
         if (Status != expectedStatus)
-        {
             throw new InvalidOperationException(
                 $"Store must be in {expectedStatus} status.");
-        }
+    }
+
+    private static string? NormalizeOptionalText(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value)
+            ? null
+            : value.Trim();
     }
 }

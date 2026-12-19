@@ -3,14 +3,10 @@ using Dastchin.Domain.Common;
 namespace Dastchin.Domain.Entities.Catalog;
 
 /// <summary>
-/// Represents a product category with optional parent category.
+/// Represents a product category in the catalog.
 /// </summary>
 public sealed class Category : AggregateRoot
 {
-    private const int MaxNameLength = 100;
-    private const int MaxSlugLength = 150;
-    private const int MaxDescriptionLength = 500;
-
     public Guid? ParentCategoryId { get; private set; }
 
     public string Name { get; private set; } = string.Empty;
@@ -31,21 +27,21 @@ public sealed class Category : AggregateRoot
     public Category(
         string name,
         string slug,
-        string? description = null,
         Guid? parentCategoryId = null,
+        string? description = null,
         int sortOrder = 0)
     {
-        Name = NormalizeRequiredText(name, MaxNameLength, nameof(name));
-        Slug = NormalizeRequiredText(slug, MaxSlugLength, nameof(slug))
-            .ToLowerInvariant();
+        if (parentCategoryId == Guid.Empty)
+            throw new ArgumentException(
+                "Parent category ID cannot be empty.",
+                nameof(parentCategoryId));
 
-        Description = NormalizeOptionalText(
-            description,
-            MaxDescriptionLength,
-            nameof(description));
+        UpdateInfo(name, slug, description);
 
-        ValidateParentCategoryId(parentCategoryId);
-        ValidateSortOrder(sortOrder);
+        if (sortOrder < 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(sortOrder),
+                "Sort order cannot be negative.");
 
         ParentCategoryId = parentCategoryId;
         SortOrder = sortOrder;
@@ -59,14 +55,33 @@ public sealed class Category : AggregateRoot
         string slug,
         string? description)
     {
-        Name = NormalizeRequiredText(name, MaxNameLength, nameof(name));
-        Slug = NormalizeRequiredText(slug, MaxSlugLength, nameof(slug))
-            .ToLowerInvariant();
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(slug);
 
-        Description = NormalizeOptionalText(
-            description,
-            MaxDescriptionLength,
-            nameof(description));
+        var normalizedName = name.Trim();
+        var normalizedSlug = slug.Trim().ToLowerInvariant();
+
+        if (normalizedName.Length > 150)
+            throw new ArgumentException(
+                "Category name cannot exceed 150 characters.",
+                nameof(name));
+
+        if (normalizedSlug.Length > 160)
+            throw new ArgumentException(
+                "Category slug cannot exceed 160 characters.",
+                nameof(slug));
+
+        if (description?.Length > 1000)
+            throw new ArgumentException(
+                "Category description cannot exceed 1000 characters.",
+                nameof(description));
+
+        Name = normalizedName;
+        Slug = normalizedSlug;
+
+        Description = string.IsNullOrWhiteSpace(description)
+            ? null
+            : description.Trim();
 
         UpdatedAt = DateTimeOffset.UtcNow;
     }
@@ -74,13 +89,14 @@ public sealed class Category : AggregateRoot
     // Change the parent category
     public void ChangeParent(Guid? parentCategoryId)
     {
-        ValidateParentCategoryId(parentCategoryId);
+        if (parentCategoryId == Guid.Empty)
+            throw new ArgumentException(
+                "Parent category ID cannot be empty.",
+                nameof(parentCategoryId));
 
         if (parentCategoryId == Id)
-        {
             throw new InvalidOperationException(
                 "A category cannot be its own parent.");
-        }
 
         ParentCategoryId = parentCategoryId;
         UpdatedAt = DateTimeOffset.UtcNow;
@@ -89,7 +105,10 @@ public sealed class Category : AggregateRoot
     // Change category display order
     public void ChangeSortOrder(int sortOrder)
     {
-        ValidateSortOrder(sortOrder);
+        if (sortOrder < 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(sortOrder),
+                "Sort order cannot be negative.");
 
         SortOrder = sortOrder;
         UpdatedAt = DateTimeOffset.UtcNow;
@@ -113,68 +132,5 @@ public sealed class Category : AggregateRoot
 
         IsActive = false;
         UpdatedAt = DateTimeOffset.UtcNow;
-    }
-
-    // Validate required text fields
-    private static string NormalizeRequiredText(
-        string value,
-        int maxLength,
-        string parameterName)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(value);
-
-        var normalized = value.Trim();
-
-        if (normalized.Length > maxLength)
-        {
-            throw new ArgumentException(
-                $"Value cannot exceed {maxLength} characters.",
-                parameterName);
-        }
-
-        return normalized;
-    }
-
-    // Validate optional text fields
-    private static string? NormalizeOptionalText(
-        string? value,
-        int maxLength,
-        string parameterName)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return null;
-
-        var normalized = value.Trim();
-
-        if (normalized.Length > maxLength)
-        {
-            throw new ArgumentException(
-                $"Value cannot exceed {maxLength} characters.",
-                parameterName);
-        }
-
-        return normalized;
-    }
-
-    // Validate the parent category identifier
-    private static void ValidateParentCategoryId(Guid? parentCategoryId)
-    {
-        if (parentCategoryId == Guid.Empty)
-        {
-            throw new ArgumentException(
-                "Parent category ID cannot be empty.",
-                nameof(parentCategoryId));
-        }
-    }
-
-    // Validate category display order
-    private static void ValidateSortOrder(int sortOrder)
-    {
-        if (sortOrder < 0)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(sortOrder),
-                "Sort order cannot be negative.");
-        }
     }
 }

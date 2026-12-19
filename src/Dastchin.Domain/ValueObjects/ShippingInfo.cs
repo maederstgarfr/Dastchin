@@ -1,3 +1,4 @@
+
 namespace Dastchin.Domain.ValueObjects;
 
 /// <summary>
@@ -26,12 +27,10 @@ public sealed class ShippingInfo : ValueObject
         ArgumentNullException.ThrowIfNull(shippingCost);
 
         if (shippingCost.Amount < 0)
-            throw new ArgumentOutOfRangeException(
-                nameof(shippingCost));
+            throw new ArgumentOutOfRangeException(nameof(shippingCost));
 
         if (deliveredAt.HasValue && !shippedAt.HasValue)
-            throw new ArgumentException(
-                "Delivery requires a shipping date.");
+            throw new ArgumentException("Delivery requires a shipping date.");
 
         if (shippedAt.HasValue &&
             deliveredAt.HasValue &&
@@ -49,19 +48,13 @@ public sealed class ShippingInfo : ValueObject
     }
 
     // Set tracking information
-    public ShippingInfo SetTracking(
-        string provider,
-        string trackingCode)
+    public ShippingInfo SetTracking(string provider, string trackingCode)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(provider);
         ArgumentException.ThrowIfNullOrWhiteSpace(trackingCode);
 
         return new ShippingInfo(
-            ShippingCost,
-            provider,
-            trackingCode,
-            ShippedAt,
-            DeliveredAt);
+            ShippingCost, provider, trackingCode, ShippedAt, DeliveredAt);
     }
 
     // Mark the shipment as shipped
@@ -72,10 +65,7 @@ public sealed class ShippingInfo : ValueObject
                 "Shipment has already been shipped.");
 
         return new ShippingInfo(
-            ShippingCost,
-            Provider,
-            TrackingCode,
-            DateTimeOffset.UtcNow);
+            ShippingCost, Provider, TrackingCode, DateTimeOffset.UtcNow);
     }
 
     // Mark the shipment as delivered
@@ -90,19 +80,14 @@ public sealed class ShippingInfo : ValueObject
                 "Shipment has already been delivered.");
 
         return new ShippingInfo(
-            ShippingCost,
-            Provider,
-            TrackingCode,
-            ShippedAt,
-            DateTimeOffset.UtcNow);
+            ShippingCost, Provider, TrackingCode,
+            ShippedAt, DateTimeOffset.UtcNow);
     }
 
     // Normalize optional text
     private static string? Normalize(string? value)
     {
-        return string.IsNullOrWhiteSpace(value)
-            ? null
-            : value.Trim();
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
     protected override IEnumerable<object?> GetEqualityComponents()
