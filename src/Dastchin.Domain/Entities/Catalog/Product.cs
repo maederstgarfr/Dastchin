@@ -11,6 +11,7 @@ namespace Dastchin.Domain.Entities.Catalog;
 public sealed class Product : AggregateRoot
 {
     private readonly List<ProductVariant> _variants = [];
+    private readonly List<ProductImage> _images = [];
 
     public Guid StoreId { get; private set; }
 
@@ -32,6 +33,9 @@ public sealed class Product : AggregateRoot
 
     public IReadOnlyCollection<ProductVariant> Variants =>
         _variants.AsReadOnly();
+
+    public IReadOnlyCollection<ProductImage> Images =>
+        _images.AsReadOnly();
 
     public HandmadeProductDetails? HandmadeDetails { get; private set; }
 
@@ -180,7 +184,6 @@ public sealed class Product : AggregateRoot
         int stockQuantity)
     {
         EnsureVariantProduct();
-
         ArgumentException.ThrowIfNullOrWhiteSpace(sku);
 
         var normalizedSku = sku.Trim();
@@ -265,6 +268,87 @@ public sealed class Product : AggregateRoot
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
+    // Add an image to this product
+    public Guid AddImage(
+        string imageUrl,
+        string? altText = null,
+        int sortOrder = 0,
+        bool isPrimary = false)
+    {
+        var shouldBePrimary = isPrimary || _images.Count == 0;
+
+        var image = new ProductImage(
+            Id,
+            imageUrl,
+            altText,
+            sortOrder,
+            shouldBePrimary);
+
+        if (shouldBePrimary)
+        {
+            foreach (var existingImage in _images)
+            {
+                existingImage.RemovePrimaryDesignation();
+            }
+        }
+
+        _images.Add(image);
+        UpdatedAt = DateTimeOffset.UtcNow;
+
+        return image.Id;
+    }
+
+    // Update image information
+    public void UpdateImage(
+        Guid imageId,
+        string imageUrl,
+        string? altText)
+    {
+        FindImage(imageId).UpdateImage(imageUrl, altText);
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    // Change image display order
+    public void ChangeImageSortOrder(
+        Guid imageId,
+        int sortOrder)
+    {
+        FindImage(imageId).UpdateSortOrder(sortOrder);
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    // Set an image as the primary product image
+    public void SetPrimaryImage(Guid imageId)
+    {
+        var selectedImage = FindImage(imageId);
+
+        foreach (var image in _images)
+        {
+            image.RemovePrimaryDesignation();
+        }
+
+        selectedImage.SetAsPrimary();
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    // Remove an image from this product
+    public void RemoveImage(Guid imageId)
+    {
+        var image = FindImage(imageId);
+
+        _images.Remove(image);
+
+        if (image.IsPrimary && _images.Count > 0)
+        {
+            _images
+                .OrderBy(i => i.SortOrder)
+                .First()
+                .SetAsPrimary();
+        }
+
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
     // Submit product for admin approval
     public void SubmitForApproval()
     {
@@ -285,6 +369,12 @@ public sealed class Product : AggregateRoot
         {
             throw new InvalidOperationException(
                 "Handmade products must have handmade details.");
+        }
+
+        if (_images.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "A product must have at least one image.");
         }
 
         Status = ProductStatus.PendingApproval;
@@ -343,6 +433,18 @@ public sealed class Product : AggregateRoot
         return _variants.FirstOrDefault(v => v.Id == variantId)
             ?? throw new InvalidOperationException(
                 "Variant was not found in this product.");
+    }
+
+    // Find an image belonging to this product
+    private ProductImage FindImage(Guid imageId)
+    {
+        if (imageId == Guid.Empty)
+            throw new ArgumentException(
+                "Image ID cannot be empty.", nameof(imageId));
+
+        return _images.FirstOrDefault(i => i.Id == imageId)
+            ?? throw new InvalidOperationException(
+                "Image was not found in this product.");
     }
 
     // Ensure this product supports variants
