@@ -1,5 +1,6 @@
 using Dastchin.Domain.Common;
 using Dastchin.Domain.Enums;
+using Dastchin.Domain.Events;
 using Dastchin.Domain.ValueObjects;
 
 namespace Dastchin.Domain.Entities.Catalog;
@@ -51,12 +52,12 @@ public sealed class Product : AggregateRoot
         Guid storeId,
         string name,
         ProductType type,
+        Guid categoryId,
         bool hasVariants,
         Money? price = null,
         int? stockQuantity = null,
         string? description = null,
-        HandmadeProductDetails? handmadeDetails = null,
-        Guid categoryId = default)
+        HandmadeProductDetails? handmadeDetails = null)
     {
         if (storeId == Guid.Empty)
             throw new ArgumentException(
@@ -110,7 +111,8 @@ public sealed class Product : AggregateRoot
 
         if (normalizedName.Length > 200)
             throw new ArgumentException(
-                "Product name cannot exceed 200 characters.", nameof(name));
+                "Product name cannot exceed 200 characters.",
+                nameof(name));
 
         if (description?.Length > 5000)
             throw new ArgumentException(
@@ -181,8 +183,12 @@ public sealed class Product : AggregateRoot
 
         ArgumentException.ThrowIfNullOrWhiteSpace(sku);
 
+        var normalizedSku = sku.Trim();
+
         if (_variants.Any(v =>
-            string.Equals(v.SKU, sku.Trim(),
+            string.Equals(
+                v.SKU,
+                normalizedSku,
                 StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException(
@@ -192,7 +198,7 @@ public sealed class Product : AggregateRoot
         var variant = new ProductVariant(
             Id,
             name,
-            sku,
+            normalizedSku,
             price,
             stockQuantity);
 
@@ -200,15 +206,6 @@ public sealed class Product : AggregateRoot
         UpdatedAt = DateTimeOffset.UtcNow;
 
         return variant.Id;
-    }
-
-    // Remove a variant from this product
-    public void RemoveVariant(Guid variantId)
-    {
-        var variant = FindVariant(variantId);
-
-        _variants.Remove(variant);
-        UpdatedAt = DateTimeOffset.UtcNow;
     }
 
     // Update a variant name
@@ -227,7 +224,9 @@ public sealed class Product : AggregateRoot
 
         if (_variants.Any(v =>
             v.Id != variantId &&
-            string.Equals(v.SKU, normalizedSku,
+            string.Equals(
+                v.SKU,
+                normalizedSku,
                 StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException(
@@ -282,9 +281,18 @@ public sealed class Product : AggregateRoot
                 "A product with variants must have at least one active variant.");
         }
 
+        if (Type == ProductType.Handmade && HandmadeDetails is null)
+        {
+            throw new InvalidOperationException(
+                "Handmade products must have handmade details.");
+        }
+
         Status = ProductStatus.PendingApproval;
         RejectionReason = null;
         UpdatedAt = DateTimeOffset.UtcNow;
+
+        AddDomainEvent(
+            new ProductSubmittedForApprovalEvent(Id, StoreId));
     }
 
     // Approve the product
@@ -295,6 +303,9 @@ public sealed class Product : AggregateRoot
         Status = ProductStatus.Published;
         RejectionReason = null;
         UpdatedAt = DateTimeOffset.UtcNow;
+
+        AddDomainEvent(
+            new ProductApprovedEvent(Id, StoreId));
     }
 
     // Reject the product
@@ -303,9 +314,14 @@ public sealed class Product : AggregateRoot
         EnsureStatus(ProductStatus.PendingApproval);
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
 
+        var normalizedReason = reason.Trim();
+
         Status = ProductStatus.Rejected;
-        RejectionReason = reason.Trim();
+        RejectionReason = normalizedReason;
         UpdatedAt = DateTimeOffset.UtcNow;
+
+        AddDomainEvent(
+            new ProductRejectedEvent(Id, StoreId, normalizedReason));
     }
 
     // Archive the product
@@ -329,7 +345,7 @@ public sealed class Product : AggregateRoot
                 "Variant was not found in this product.");
     }
 
-    // Ensure this product uses variants
+    // Ensure this product supports variants
     private void EnsureVariantProduct()
     {
         if (!HasVariants)
@@ -360,7 +376,8 @@ public sealed class Product : AggregateRoot
     {
         if (!quantity.HasValue || quantity.Value < 0)
             throw new ArgumentOutOfRangeException(
-                nameof(quantity), "Stock quantity cannot be negative.");
+                nameof(quantity),
+                "Stock quantity cannot be negative.");
     }
 
     // Validate the current product status
