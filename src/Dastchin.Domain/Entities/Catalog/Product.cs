@@ -9,19 +9,30 @@ namespace Dastchin.Domain.Entities.Catalog;
 /// </summary>
 public sealed class Product : AggregateRoot
 {
+    private readonly List<ProductVariant> _variants = [];
+
     public Guid StoreId { get; private set; }
 
     public string Name { get; private set; } = string.Empty;
 
     public string? Description { get; private set; }
 
+    public Guid CategoryId { get; private set; }
+
     public ProductType Type { get; private set; }
 
     public ProductStatus Status { get; private set; }
 
-    public Money Price { get; private set; } = null!;
+    public bool HasVariants { get; private set; }
 
-    public int StockQuantity { get; private set; }
+    public Money? Price { get; private set; }
+
+    public int? StockQuantity { get; private set; }
+
+    public IReadOnlyCollection<ProductVariant> Variants =>
+        _variants.AsReadOnly();
+
+    public HandmadeProductDetails? HandmadeDetails { get; private set; }
 
     public string? RejectionReason { get; private set; }
 
@@ -30,26 +41,61 @@ public sealed class Product : AggregateRoot
     public DateTimeOffset? UpdatedAt { get; private set; }
 
     public bool IsAvailable =>
-        Status == ProductStatus.Published && StockQuantity > 0;
+        Status == ProductStatus.Published &&
+        (HasVariants
+            ? _variants.Any(v => v.IsActive && v.StockQuantity > 0)
+            : StockQuantity > 0);
 
     // Create a new product
     public Product(
         Guid storeId,
         string name,
         ProductType type,
-        Money price,
-        int stockQuantity,
-        string? description = null)
+        bool hasVariants,
+        Money? price = null,
+        int? stockQuantity = null,
+        string? description = null,
+        HandmadeProductDetails? handmadeDetails = null,
+        Guid categoryId = default)
     {
         if (storeId == Guid.Empty)
-            throw new ArgumentException("Store ID cannot be empty.", nameof(storeId));
+            throw new ArgumentException(
+                "Store ID cannot be empty.", nameof(storeId));
+
+        if (!Enum.IsDefined(type))
+            throw new ArgumentOutOfRangeException(nameof(type));
+
+        if (categoryId == Guid.Empty)
+            throw new ArgumentException(
+                "Category ID cannot be empty.", nameof(categoryId));
 
         StoreId = storeId;
+        CategoryId = categoryId;
         Type = type;
+        HasVariants = hasVariants;
 
         UpdateInfo(name, description);
-        ChangePrice(price);
-        UpdateStock(stockQuantity);
+        UpdateHandmadeDetails(handmadeDetails);
+
+        if (hasVariants)
+        {
+            if (price is not null || stockQuantity.HasValue)
+            {
+                throw new ArgumentException(
+                    "Products with variants cannot have a base price or stock.");
+            }
+
+            Price = null;
+            StockQuantity = null;
+        }
+        else
+        {
+            ValidatePrice(price);
+            ValidateStock(stockQuantity);
+
+            Price = price;
+            StockQuantity = stockQuantity;
+        }
 
         Status = ProductStatus.Draft;
         CreatedAt = DateTimeOffset.UtcNow;
@@ -60,31 +106,163 @@ public sealed class Product : AggregateRoot
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
-        Name = name.Trim();
-        Description = description?.Trim();
+        var normalizedName = name.Trim();
+
+        if (normalizedName.Length > 200)
+            throw new ArgumentException(
+                "Product name cannot exceed 200 characters.", nameof(name));
+
+        if (description?.Length > 5000)
+            throw new ArgumentException(
+                "Product description cannot exceed 5000 characters.",
+                nameof(description));
+
+        Name = normalizedName;
+        Description = string.IsNullOrWhiteSpace(description)
+            ? null
+            : description.Trim();
 
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    // Change the product price
+    // Change the product category
+    public void ChangeCategory(Guid categoryId)
+    {
+        if (categoryId == Guid.Empty)
+            throw new ArgumentException(
+                "Category ID cannot be empty.", nameof(categoryId));
+
+        CategoryId = categoryId;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    // Update handmade product details
+    public void UpdateHandmadeDetails(
+        HandmadeProductDetails? handmadeDetails)
+    {
+        if (Type == ProductType.Imported && handmadeDetails is not null)
+        {
+            throw new InvalidOperationException(
+                "Imported products cannot have handmade details.");
+        }
+
+        HandmadeDetails = handmadeDetails;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    // Change the price of a simple product
     public void ChangePrice(Money price)
     {
-        ArgumentNullException.ThrowIfNull(price);
-
-        if (price.Amount <= 0)
-            throw new ArgumentException("Product price must be greater than zero.");
+        EnsureSimpleProduct();
+        ValidatePrice(price);
 
         Price = price;
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    // Update available stock
+    // Update the stock of a simple product
     public void UpdateStock(int quantity)
     {
-        if (quantity < 0)
-            throw new ArgumentOutOfRangeException(nameof(quantity));
+        EnsureSimpleProduct();
+        ValidateStock(quantity);
 
         StockQuantity = quantity;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    // Add a variant to this product
+    public Guid AddVariant(
+        string name,
+        string sku,
+        Money price,
+        int stockQuantity)
+    {
+        EnsureVariantProduct();
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(sku);
+
+        if (_variants.Any(v =>
+            string.Equals(v.SKU, sku.Trim(),
+                StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException(
+                "A variant with this SKU already exists.");
+        }
+
+        var variant = new ProductVariant(
+            Id,
+            name,
+            sku,
+            price,
+            stockQuantity);
+
+        _variants.Add(variant);
+        UpdatedAt = DateTimeOffset.UtcNow;
+
+        return variant.Id;
+    }
+
+    // Remove a variant from this product
+    public void RemoveVariant(Guid variantId)
+    {
+        var variant = FindVariant(variantId);
+
+        _variants.Remove(variant);
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    // Update a variant name
+    public void UpdateVariantName(Guid variantId, string name)
+    {
+        FindVariant(variantId).UpdateName(name);
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    // Update a variant SKU
+    public void UpdateVariantSKU(Guid variantId, string sku)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sku);
+
+        var normalizedSku = sku.Trim();
+
+        if (_variants.Any(v =>
+            v.Id != variantId &&
+            string.Equals(v.SKU, normalizedSku,
+                StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException(
+                "A variant with this SKU already exists.");
+        }
+
+        FindVariant(variantId).UpdateSKU(normalizedSku);
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    // Change a variant price
+    public void ChangeVariantPrice(Guid variantId, Money price)
+    {
+        FindVariant(variantId).ChangePrice(price);
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    // Update a variant stock
+    public void UpdateVariantStock(Guid variantId, int quantity)
+    {
+        FindVariant(variantId).UpdateStock(quantity);
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    // Activate a variant
+    public void ActivateVariant(Guid variantId)
+    {
+        FindVariant(variantId).Activate();
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    // Deactivate a variant
+    public void DeactivateVariant(Guid variantId)
+    {
+        FindVariant(variantId).Deactivate();
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
@@ -96,6 +274,12 @@ public sealed class Product : AggregateRoot
         {
             throw new InvalidOperationException(
                 "Only draft or rejected products can be submitted.");
+        }
+
+        if (HasVariants && !_variants.Any(v => v.IsActive))
+        {
+            throw new InvalidOperationException(
+                "A product with variants must have at least one active variant.");
         }
 
         Status = ProductStatus.PendingApproval;
@@ -127,23 +311,63 @@ public sealed class Product : AggregateRoot
     // Archive the product
     public void Archive()
     {
-        if (Status != ProductStatus.Published)
-        {
-            throw new InvalidOperationException(
-                "Only published products can be archived.");
-        }
+        EnsureStatus(ProductStatus.Published);
 
         Status = ProductStatus.Archived;
         UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    // Find a variant belonging to this product
+    private ProductVariant FindVariant(Guid variantId)
+    {
+        if (variantId == Guid.Empty)
+            throw new ArgumentException(
+                "Variant ID cannot be empty.", nameof(variantId));
+
+        return _variants.FirstOrDefault(v => v.Id == variantId)
+            ?? throw new InvalidOperationException(
+                "Variant was not found in this product.");
+    }
+
+    // Ensure this product uses variants
+    private void EnsureVariantProduct()
+    {
+        if (!HasVariants)
+            throw new InvalidOperationException(
+                "This product does not support variants.");
+    }
+
+    // Ensure this product does not use variants
+    private void EnsureSimpleProduct()
+    {
+        if (HasVariants)
+            throw new InvalidOperationException(
+                "Price and stock must be managed through product variants.");
+    }
+
+    // Validate the product price
+    private static void ValidatePrice(Money? price)
+    {
+        ArgumentNullException.ThrowIfNull(price);
+
+        if (price.Amount <= 0)
+            throw new ArgumentException(
+                "Product price must be greater than zero.");
+    }
+
+    // Validate the product stock
+    private static void ValidateStock(int? quantity)
+    {
+        if (!quantity.HasValue || quantity.Value < 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(quantity), "Stock quantity cannot be negative.");
     }
 
     // Validate the current product status
     private void EnsureStatus(ProductStatus expectedStatus)
     {
         if (Status != expectedStatus)
-        {
             throw new InvalidOperationException(
                 $"Product must be in {expectedStatus} status.");
-        }
     }
 }
