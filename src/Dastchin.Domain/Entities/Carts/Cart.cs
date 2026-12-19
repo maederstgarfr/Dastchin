@@ -16,29 +16,38 @@ public sealed class Cart : AggregateRoot
 
     public DateTimeOffset CreatedAt { get; private set; }
 
-    public DateTimeOffset UpdatedAt { get; private set; }
+    public DateTimeOffset? UpdatedAt { get; private set; }
 
-    // Create a shopping cart for a customer
+    // Create a new shopping cart
     public Cart(Guid customerId)
     {
         if (customerId == Guid.Empty)
-        {
             throw new ArgumentException(
-                "Customer ID cannot be empty.",
-                nameof(customerId));
-        }
+                "Customer ID cannot be empty.", nameof(customerId));
 
         CustomerId = customerId;
         CreatedAt = DateTimeOffset.UtcNow;
-        UpdatedAt = CreatedAt;
     }
 
-    // Add a product to the cart
+    // Add an item to the cart
     public void AddItem(
         Guid productId,
         Guid? productVariantId,
         int quantity)
     {
+        if (productId == Guid.Empty)
+            throw new ArgumentException(
+                "Product ID cannot be empty.", nameof(productId));
+
+        if (productVariantId == Guid.Empty)
+            throw new ArgumentException(
+                "Product variant ID cannot be empty.",
+                nameof(productVariantId));
+
+        if (quantity <= 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(quantity));
+
         var existingItem = _items.FirstOrDefault(item =>
             item.ProductId == productId &&
             item.ProductVariantId == productVariantId);
@@ -58,25 +67,25 @@ public sealed class Cart : AggregateRoot
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    // Change the quantity of a cart item
-    public void ChangeItemQuantity(Guid cartItemId, int quantity)
+    // Change an item's quantity
+    public void ChangeItemQuantity(Guid itemId, int quantity)
     {
-        var item = FindItem(cartItemId);
-
+        var item = FindItem(itemId);
         item.ChangeQuantity(quantity);
+
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
     // Remove an item from the cart
-    public void RemoveItem(Guid cartItemId)
+    public void RemoveItem(Guid itemId)
     {
-        var item = FindItem(cartItemId);
+        var item = FindItem(itemId);
 
         _items.Remove(item);
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    // Remove all items from the cart
+    // Clear all cart items
     public void Clear()
     {
         if (_items.Count == 0)
@@ -86,17 +95,14 @@ public sealed class Cart : AggregateRoot
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    // Find a cart item by its identifier
-    private CartItem FindItem(Guid cartItemId)
+    // Find a cart item
+    private CartItem FindItem(Guid itemId)
     {
-        if (cartItemId == Guid.Empty)
-        {
+        if (itemId == Guid.Empty)
             throw new ArgumentException(
-                "Cart item ID cannot be empty.",
-                nameof(cartItemId));
-        }
+                "Item ID cannot be empty.", nameof(itemId));
 
-        return _items.FirstOrDefault(item => item.Id == cartItemId)
+        return _items.FirstOrDefault(item => item.Id == itemId)
             ?? throw new InvalidOperationException(
                 "Cart item was not found.");
     }

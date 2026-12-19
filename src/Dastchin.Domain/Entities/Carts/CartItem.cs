@@ -3,7 +3,7 @@ using Dastchin.Domain.Common;
 namespace Dastchin.Domain.Entities.Carts;
 
 /// <summary>
-/// Represents a product item inside a shopping cart.
+/// Represents an item in a shopping cart.
 /// </summary>
 public sealed class CartItem : Entity
 {
@@ -19,8 +19,15 @@ public sealed class CartItem : Entity
         Guid? productVariantId,
         int quantity)
     {
-        ValidateProductId(productId);
-        ValidateVariantId(productVariantId);
+        if (productId == Guid.Empty)
+            throw new ArgumentException(
+                "Product ID cannot be empty.", nameof(productId));
+
+        if (productVariantId == Guid.Empty)
+            throw new ArgumentException(
+                "Product variant ID cannot be empty.",
+                nameof(productVariantId));
+
         ValidateQuantity(quantity);
 
         ProductId = productId;
@@ -28,51 +35,26 @@ public sealed class CartItem : Entity
         Quantity = quantity;
     }
 
-    // Change the item quantity
+    // Change item quantity
     internal void ChangeQuantity(int quantity)
     {
         ValidateQuantity(quantity);
         Quantity = quantity;
     }
 
-    // Increase the item quantity
+    // Increase item quantity
     internal void IncreaseQuantity(int quantity)
     {
         ValidateQuantity(quantity);
-
         Quantity = checked(Quantity + quantity);
     }
 
-    // Validate the product identifier
-    private static void ValidateProductId(Guid productId)
-    {
-        if (productId == Guid.Empty)
-        {
-            throw new ArgumentException(
-                "Product ID cannot be empty.",
-                nameof(productId));
-        }
-    }
-
-    // Validate the optional variant identifier
-    private static void ValidateVariantId(Guid? productVariantId)
-    {
-        if (productVariantId == Guid.Empty)
-        {
-            throw new ArgumentException(
-                "Product variant ID cannot be empty.",
-                nameof(productVariantId));
-        }
-    }
-
-    // Validate the item quantity
+    // Validate item quantity
     private static void ValidateQuantity(int quantity)
     {
         if (quantity <= 0)
-        {
             throw new ArgumentOutOfRangeException(
                 nameof(quantity),
                 "Quantity must be greater than zero.");
-        }
     }
 }

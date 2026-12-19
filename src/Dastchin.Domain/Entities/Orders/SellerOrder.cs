@@ -1,11 +1,12 @@
 using Dastchin.Domain.Common;
+using Dastchin.Domain.Entities.Carts;
 using Dastchin.Domain.Enums;
 using Dastchin.Domain.ValueObjects;
 
 namespace Dastchin.Domain.Entities.Orders;
 
 /// <summary>
-/// Represents an order assigned to a specific seller.
+/// Represents the portion of an order handled by one seller.
 /// </summary>
 public sealed class SellerOrder : AggregateRoot
 {
@@ -15,29 +16,22 @@ public sealed class SellerOrder : AggregateRoot
 
     public Guid StoreId { get; private set; }
 
-    public IReadOnlyCollection<OrderItem> Items => _items.AsReadOnly();
+    public IReadOnlyCollection<OrderItem> Items =>
+        _items.AsReadOnly();
 
     public Address ShippingAddress { get; private set; } = null!;
 
-    public Money Subtotal { get; private set; } = new(0);
+    public Money Subtotal { get; private set; } = null!;
 
-    public Money ShippingCost { get; private set; } = new(0);
+    public ShippingInfo Shipping { get; private set; } = null!;
 
-    public Money TotalAmount { get; private set; } = new(0);
+    public Money TotalAmount { get; private set; } = null!;
 
     public SellerOrderStatus Status { get; private set; }
 
-    public string? ShippingProvider { get; private set; }
-
-    public string? TrackingCode { get; private set; }
-
     public DateTimeOffset CreatedAt { get; private set; }
 
-    public DateTimeOffset? ShippedAt { get; private set; }
-
-    public DateTimeOffset? DeliveredAt { get; private set; }
-
-    // Create a seller-specific order
+    // Create a seller order
     public SellerOrder(
         Guid orderId,
         Guid storeId,
@@ -45,118 +39,132 @@ public sealed class SellerOrder : AggregateRoot
         Money shippingCost)
     {
         if (orderId == Guid.Empty)
-            throw new ArgumentException("Order ID cannot be empty.", nameof(orderId));
+            throw new ArgumentException(
+                "Order ID cannot be empty.", nameof(orderId));
 
         if (storeId == Guid.Empty)
-            throw new ArgumentException("Store ID cannot be empty.", nameof(storeId));
+            throw new ArgumentException(
+                "Store ID cannot be empty.", nameof(storeId));
 
         ArgumentNullException.ThrowIfNull(shippingAddress);
         ArgumentNullException.ThrowIfNull(shippingCost);
 
         if (shippingCost.Amount < 0)
-            throw new ArgumentException("Shipping cost cannot be negative.");
+            throw new ArgumentOutOfRangeException(
+                nameof(shippingCost));
 
         OrderId = orderId;
         StoreId = storeId;
         ShippingAddress = shippingAddress;
-        ShippingCost = shippingCost;
+
+        Subtotal = new Money(0);
+        Shipping = new ShippingInfo(shippingCost);
+        TotalAmount = shippingCost;
 
         Status = SellerOrderStatus.Pending;
         CreatedAt = DateTimeOffset.UtcNow;
-
-        RecalculateTotal();
     }
 
-    // Add a product snapshot to the seller order
-    public void AddItem(
-        Guid productId,
-        Guid? productVariantId,
-        string productName,
-        string? sku,
-        Money unitPrice,
-        int quantity)
+    // Add an item to the seller order
+    public void AddItem(OrderItem item)
     {
-        EnsureStatus(SellerOrderStatus.Pending);
+        ArgumentNullException.ThrowIfNull(item);
 
-        var item = new OrderItem(
-            productId,
-            productVariantId,
-            productName,
-            sku,
-            unitPrice,
-            quantity);
+        if (Status != SellerOrderStatus.Pending)
+            throw new InvalidOperationException(
+                "Items can only be added to pending orders.");
+
+        if (_items.Any(i => i.Id == item.Id))
+            throw new InvalidOperationException(
+                "This order item already exists.");
 
         _items.Add(item);
-        RecalculateTotal();
+        RecalculateTotals();
     }
 
-    // Change the quantity of an existing item
+    // Change an order item's quantity
     public void ChangeItemQuantity(Guid itemId, int quantity)
     {
-        EnsureStatus(SellerOrderStatus.Pending);
+        EnsurePending();
 
-        var item = _items.FirstOrDefault(x => x.Id == itemId)
-            ?? throw new InvalidOperationException("Order item was not found.");
-
-        item.ChangeQuantity(quantity);
-        RecalculateTotal();
+        FindItem(itemId).ChangeQuantity(quantity);
+        RecalculateTotals();
     }
 
-    // Remove an item from the seller order
+    // Remove an order item
     public void RemoveItem(Guid itemId)
     {
-        EnsureStatus(SellerOrderStatus.Pending);
+        EnsurePending();
 
-        var item = _items.FirstOrDefault(x => x.Id == itemId)
-            ?? throw new InvalidOperationException("Order item was not found.");
-
+        var item = FindItem(itemId);
         _items.Remove(item);
-        RecalculateTotal();
+
+        RecalculateTotals();
+    }
+
+    // Update shipping cost
+    public void ChangeShippingCost(Money shippingCost)
+    {
+        EnsurePending();
+        ArgumentNullException.ThrowIfNull(shippingCost);
+
+        if (shippingCost.Amount < 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(shippingCost));
+
+        Shipping = new ShippingInfo(
+            shippingCost,
+            Shipping.Provider,
+            Shipping.TrackingCode);
+
+        RecalculateTotals();
     }
 
     // Start processing the seller order
     public void StartProcessing()
     {
-        EnsureStatus(SellerOrderStatus.Pending);
+        EnsurePending();
 
         if (_items.Count == 0)
-            throw new InvalidOperationException("An empty order cannot be processed.");
+            throw new InvalidOperationException(
+                "An order must contain at least one item.");
 
         Status = SellerOrderStatus.Processing;
     }
 
-    // Mark the seller order as shipped
-    public void Ship(string shippingProvider, string trackingCode)
+    // Ship the seller order
+    public void Ship(string provider, string trackingCode)
     {
-        EnsureStatus(SellerOrderStatus.Processing);
+        if (Status != SellerOrderStatus.Processing)
+            throw new InvalidOperationException(
+                "Only processing orders can be shipped.");
 
-        ArgumentException.ThrowIfNullOrWhiteSpace(shippingProvider);
-        ArgumentException.ThrowIfNullOrWhiteSpace(trackingCode);
-
-        ShippingProvider = shippingProvider.Trim();
-        TrackingCode = trackingCode.Trim();
+        Shipping = Shipping
+            .SetTracking(provider, trackingCode)
+            .MarkAsShipped();
 
         Status = SellerOrderStatus.Shipped;
-        ShippedAt = DateTimeOffset.UtcNow;
     }
 
     // Mark the seller order as delivered
     public void MarkAsDelivered()
     {
-        EnsureStatus(SellerOrderStatus.Shipped);
+        if (Status != SellerOrderStatus.Shipped)
+            throw new InvalidOperationException(
+                "Only shipped orders can be delivered.");
 
+        Shipping = Shipping.MarkAsDelivered();
         Status = SellerOrderStatus.Delivered;
-        DeliveredAt = DateTimeOffset.UtcNow;
     }
 
-    // Cancel the seller order before shipping
+    // Cancel the seller order
     public void Cancel()
     {
         if (Status != SellerOrderStatus.Pending &&
             Status != SellerOrderStatus.Processing)
         {
             throw new InvalidOperationException(
-                "Only pending or processing orders can be cancelled.");
+                "This seller order cannot be cancelled.");
         }
 
         Status = SellerOrderStatus.Cancelled;
@@ -165,27 +173,36 @@ public sealed class SellerOrder : AggregateRoot
     // Mark the seller order as returned
     public void MarkAsReturned()
     {
-        EnsureStatus(SellerOrderStatus.Delivered);
+        if (Status != SellerOrderStatus.Delivered)
+            throw new InvalidOperationException(
+                "Only delivered orders can be returned.");
 
         Status = SellerOrderStatus.Returned;
     }
 
     // Recalculate order totals
-    private void RecalculateTotal()
+    private void RecalculateTotals()
     {
         var subtotal = _items.Sum(item => item.LineTotal.Amount);
 
         Subtotal = new Money(subtotal);
-        TotalAmount = new Money(subtotal + ShippingCost.Amount);
+        TotalAmount = new Money(
+            subtotal + Shipping.ShippingCost.Amount);
     }
 
-    // Validate the current seller order status
-    private void EnsureStatus(SellerOrderStatus expectedStatus)
+    // Find an order item
+    private OrderItem FindItem(Guid itemId)
     {
-        if (Status != expectedStatus)
-        {
+        return _items.FirstOrDefault(item => item.Id == itemId)
+            ?? throw new InvalidOperationException(
+                "Order item was not found.");
+    }
+
+    // Ensure the order is pending
+    private void EnsurePending()
+    {
+        if (Status != SellerOrderStatus.Pending)
             throw new InvalidOperationException(
-                $"Seller order must be in {expectedStatus} status.");
-        }
+                "Only pending orders can be modified.");
     }
 }

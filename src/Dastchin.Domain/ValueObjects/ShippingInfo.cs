@@ -1,7 +1,7 @@
 namespace Dastchin.Domain.ValueObjects;
 
 /// <summary>
-/// Represents shipping details for a seller order.
+/// Represents shipping information for a seller order.
 /// </summary>
 public sealed class ShippingInfo : ValueObject
 {
@@ -16,44 +16,50 @@ public sealed class ShippingInfo : ValueObject
     public DateTimeOffset? DeliveredAt { get; }
 
     // Create shipping information
-    public ShippingInfo(Money shippingCost)
+    public ShippingInfo(
+        Money shippingCost,
+        string? provider = null,
+        string? trackingCode = null,
+        DateTimeOffset? shippedAt = null,
+        DateTimeOffset? deliveredAt = null)
     {
         ArgumentNullException.ThrowIfNull(shippingCost);
 
         if (shippingCost.Amount < 0)
-            throw new ArgumentException("Shipping cost cannot be negative.");
+            throw new ArgumentOutOfRangeException(
+                nameof(shippingCost));
+
+        if (deliveredAt.HasValue && !shippedAt.HasValue)
+            throw new ArgumentException(
+                "Delivery requires a shipping date.");
+
+        if (shippedAt.HasValue &&
+            deliveredAt.HasValue &&
+            deliveredAt.Value < shippedAt.Value)
+        {
+            throw new ArgumentException(
+                "Delivery date cannot precede shipping date.");
+        }
 
         ShippingCost = shippingCost;
-    }
-
-    private ShippingInfo(
-        string? provider,
-        string? trackingCode,
-        Money shippingCost,
-        DateTimeOffset? shippedAt,
-        DateTimeOffset? deliveredAt)
-    {
-        Provider = provider;
-        TrackingCode = trackingCode;
-        ShippingCost = shippingCost;
+        Provider = Normalize(provider);
+        TrackingCode = Normalize(trackingCode);
         ShippedAt = shippedAt;
         DeliveredAt = deliveredAt;
     }
 
-    // Set shipping provider and tracking code
-    public ShippingInfo SetTracking(string provider, string trackingCode)
+    // Set tracking information
+    public ShippingInfo SetTracking(
+        string provider,
+        string trackingCode)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(provider);
         ArgumentException.ThrowIfNullOrWhiteSpace(trackingCode);
 
-        if (DeliveredAt.HasValue)
-            throw new InvalidOperationException(
-                "Delivered shipping information cannot be changed.");
-
         return new ShippingInfo(
-            provider.Trim(),
-            trackingCode.Trim(),
             ShippingCost,
+            provider,
+            trackingCode,
             ShippedAt,
             DeliveredAt);
     }
@@ -63,14 +69,13 @@ public sealed class ShippingInfo : ValueObject
     {
         if (ShippedAt.HasValue)
             throw new InvalidOperationException(
-                "Shipment has already been marked as shipped.");
+                "Shipment has already been shipped.");
 
         return new ShippingInfo(
+            ShippingCost,
             Provider,
             TrackingCode,
-            ShippingCost,
-            DateTimeOffset.UtcNow,
-            DeliveredAt);
+            DateTimeOffset.UtcNow);
     }
 
     // Mark the shipment as delivered
@@ -78,21 +83,28 @@ public sealed class ShippingInfo : ValueObject
     {
         if (!ShippedAt.HasValue)
             throw new InvalidOperationException(
-                "A shipment must be shipped before delivery.");
+                "Shipment must be shipped before delivery.");
 
         if (DeliveredAt.HasValue)
             throw new InvalidOperationException(
                 "Shipment has already been delivered.");
 
         return new ShippingInfo(
+            ShippingCost,
             Provider,
             TrackingCode,
-            ShippingCost,
             ShippedAt,
             DateTimeOffset.UtcNow);
     }
 
-    // Compare shipping information by value
+    // Normalize optional text
+    private static string? Normalize(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value)
+            ? null
+            : value.Trim();
+    }
+
     protected override IEnumerable<object?> GetEqualityComponents()
     {
         yield return Provider;
