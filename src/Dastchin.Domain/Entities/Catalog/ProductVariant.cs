@@ -63,11 +63,12 @@ public sealed class ProductVariant : Entity
     }
 
     // Update variant SKU
+    // Update variant SKU
     internal void UpdateSKU(string sku)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sku);
 
-        var normalized = sku.Trim();
+        var normalized = sku.Trim().ToUpperInvariant();
 
         if (normalized.Length > 64)
             throw new ArgumentException(

@@ -213,7 +213,7 @@ public sealed class Product : AggregateRoot
         EnsureVariantProduct();
         ArgumentException.ThrowIfNullOrWhiteSpace(sku);
 
-        var normalizedSku = sku.Trim();
+        var normalizedSku = sku.Trim().ToUpperInvariant();
 
         if (_variants.Any(v =>
             string.Equals(
@@ -250,7 +250,7 @@ public sealed class Product : AggregateRoot
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sku);
 
-        var normalizedSku = sku.Trim();
+        var normalizedSku = sku.Trim().ToUpperInvariant();
 
         if (_variants.Any(v =>
             v.Id != variantId &&
