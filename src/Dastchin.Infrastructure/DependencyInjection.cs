@@ -5,7 +5,8 @@ using Dastchin.Infrastructure.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-
+using Dastchin.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity;
 namespace Dastchin.Infrastructure;
 
 /// <summary>
@@ -22,6 +23,12 @@ public static class DependencyInjection
             options.UseNpgsql(
                 configuration.GetConnectionString("DefaultConnection")));
 
+        // Register ASP.NET Core Identity.
+        services
+            .AddIdentityCore<ApplicationUser>()
+            .AddRoles<IdentityRole<Guid>>()
+            .AddEntityFrameworkStores<ApplicationDbContext>();
+            
         // Register repositories.
         services.AddScoped<ICartRepository, CartRepository>();
         services.AddScoped<ICategoryRepository, CategoryRepository>();
