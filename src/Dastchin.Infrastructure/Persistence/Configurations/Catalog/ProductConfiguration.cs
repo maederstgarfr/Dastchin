@@ -20,6 +20,9 @@ public sealed class ProductConfiguration
 
         builder.HasKey(product => product.Id);
 
+        // Domain events are not persisted.
+        builder.Ignore(entity => entity.DomainEvents);
+        
         // Basic product properties.
         builder.Property(product => product.StoreId)
             .IsRequired();
@@ -85,7 +88,7 @@ public sealed class ProductConfiguration
         {
             details.Property(value => value.MakerName)
                 .HasColumnName("Handmade_MakerName")
-                .HasMaxLength(150);
+                .HasMaxLength(500);
 
             details.Property(value => value.Materials)
                 .HasColumnName("Handmade_Materials")
@@ -103,7 +106,7 @@ public sealed class ProductConfiguration
 
             details.Property(value => value.CustomizationOptions)
                 .HasColumnName("Handmade_CustomizationOptions")
-                .HasMaxLength(1000);
+                .HasMaxLength(500);
 
             details.Property(value => value.IsMadeToOrder)
                 .HasColumnName("Handmade_IsMadeToOrder");

@@ -6,6 +6,11 @@ namespace Dastchin.Domain.ValueObjects;
 /// </summary>
 public sealed class ShippingInfo : ValueObject
 {
+    // Private constructor for EF Core materialization.
+    private ShippingInfo()
+    {
+        ShippingCost = null!;
+    }
     public string? Provider { get; }
 
     public string? TrackingCode { get; }

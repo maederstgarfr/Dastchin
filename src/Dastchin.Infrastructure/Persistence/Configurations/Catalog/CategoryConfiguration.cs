@@ -18,6 +18,9 @@ public sealed class CategoryConfiguration
 
         builder.HasKey(category => category.Id);
 
+        // Domain events are not persisted.
+        builder.Ignore(entity => entity.DomainEvents);
+        
         // Required properties and column constraints.
         builder.Property(category => category.Name)
             .IsRequired()

@@ -11,6 +11,10 @@ namespace Dastchin.Domain.Entities.Orders;
 /// </summary>
 public sealed class SellerOrder : AggregateRoot
 {
+    // Private constructor for EF Core materialization.
+    private SellerOrder()
+    {
+    }
     private readonly List<OrderItem> _items = [];
 
     public Guid OrderId { get; private set; }

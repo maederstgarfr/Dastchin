@@ -8,6 +8,10 @@ namespace Dastchin.Domain.Entities.Orders;
 /// </summary>
 public sealed class OrderItem : Entity
 {
+    // Private constructor for EF Core materialization.
+    private OrderItem()
+    {
+    }
     public Guid ProductId { get; private set; }
 
     public Guid? ProductVariantId { get; private set; }
