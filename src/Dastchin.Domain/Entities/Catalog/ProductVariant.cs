@@ -8,6 +8,10 @@ namespace Dastchin.Domain.Entities.Catalog;
 /// </summary>
 public sealed class ProductVariant : Entity
 {
+    // Private constructor for EF Core materialization.
+    private ProductVariant()
+    {
+    }
     public Guid ProductId { get; private set; }
 
     public string Name { get; private set; } = string.Empty;

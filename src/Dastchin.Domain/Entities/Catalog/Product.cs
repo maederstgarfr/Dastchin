@@ -10,6 +10,10 @@ namespace Dastchin.Domain.Entities.Catalog;
 /// </summary>
 public sealed class Product : AggregateRoot
 {
+    // Private constructor for EF Core materialization.
+    private Product()
+    {
+    }
     private readonly List<ProductVariant> _variants = [];
     private readonly List<ProductImage> _images = [];
 

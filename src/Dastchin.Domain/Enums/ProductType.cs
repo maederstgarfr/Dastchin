@@ -1,3 +1,4 @@
+
 namespace Dastchin.Domain.Enums;
 
 /// <summary>

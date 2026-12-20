@@ -7,6 +7,10 @@ namespace Dastchin.Domain.Entities.Catalog;
 /// </summary>
 public sealed class ProductImage : Entity
 {
+    // Private constructor for EF Core materialization.
+    private ProductImage()
+    {
+    }
     public Guid ProductId { get; private set; }
 
     public string ImageUrl { get; private set; } = string.Empty;
