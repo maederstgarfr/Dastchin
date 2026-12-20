@@ -50,8 +50,9 @@ public sealed class ProductConfiguration
 
         builder.Property(product => product.StockQuantity);
 
-        builder.Property(product => product.RejectionReason);
-
+        builder.Property(product => product.RejectionReason)
+            .HasMaxLength(1000);
+            
         builder.Property(product => product.CreatedAt)
             .IsRequired();
 

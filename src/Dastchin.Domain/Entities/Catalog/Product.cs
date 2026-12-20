@@ -426,12 +426,18 @@ public sealed class Product : AggregateRoot
     }
 
     // Reject the product
+    // Reject the product
     public void Reject(string reason)
     {
         EnsureStatus(ProductStatus.PendingApproval);
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
 
         var normalizedReason = reason.Trim();
+
+        if (normalizedReason.Length > 1000)
+            throw new ArgumentException(
+                "Rejection reason cannot exceed 1000 characters.",
+                nameof(reason));
 
         Status = ProductStatus.Rejected;
         RejectionReason = normalizedReason;
