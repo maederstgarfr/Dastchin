@@ -1,5 +1,7 @@
 using Dastchin.Web.Components;
 using Dastchin.Infrastructure;
+using Dastchin.Application.Abstractions.Persistence;
+using Dastchin.Application.Abstractions.Persistence.Repositories;
 
 var builder = WebApplication.CreateBuilder(args);
 
