@@ -53,6 +53,7 @@ public sealed class CartConfiguration : IEntityTypeConfiguration<Cart>
             .HasField("_items")
             .UsePropertyAccessMode(PropertyAccessMode.Field);
 
-        builder.HasIndex(cart => cart.CustomerId);
+        // Ensure each customer has only one cart.
+        builder.HasIndex(cart => cart.CustomerId).IsUnique();
     }
 }
