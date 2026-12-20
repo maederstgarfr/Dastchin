@@ -83,9 +83,32 @@ public sealed class Product : AggregateRoot
         Type = type;
         HasVariants = hasVariants;
 
-        UpdateInfo(name, description);
-        UpdateHandmadeDetails(handmadeDetails);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
+        var normalizedName = name.Trim();
+
+        if (normalizedName.Length > 200)
+            throw new ArgumentException(
+                "Product name cannot exceed 200 characters.",
+                nameof(name));
+
+        if (description?.Length > 5000)
+            throw new ArgumentException(
+                "Product description cannot exceed 5000 characters.",
+                nameof(description));
+
+        Name = normalizedName;
+        Description = string.IsNullOrWhiteSpace(description)
+            ? null
+            : description.Trim();
+
+        if (Type == ProductType.Imported && handmadeDetails is not null)
+            throw new InvalidOperationException(
+                "Imported products cannot have handmade details.");
+
+        HandmadeDetails = handmadeDetails;
+
+        // Keep price and stock rules unchanged.
         if (hasVariants)
         {
             if (price is not null || stockQuantity.HasValue)
