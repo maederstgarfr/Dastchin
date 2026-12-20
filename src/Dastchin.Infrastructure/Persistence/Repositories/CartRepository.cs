@@ -15,8 +15,10 @@ public sealed class CartRepository : Repository<Cart>, ICartRepository
         Guid customerId,
         CancellationToken cancellationToken = default)
     {
-        return DbSet.FirstOrDefaultAsync(
-            cart => cart.CustomerId == customerId,
-            cancellationToken);
+        return DbSet
+            .Include(cart => cart.Items)
+            .FirstOrDefaultAsync(
+                cart => cart.CustomerId == customerId,
+                cancellationToken);
     }
 }

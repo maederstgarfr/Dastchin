@@ -1,4 +1,8 @@
 using Dastchin.Application.Abstractions.Persistence;
+using Dastchin.Application.Common.Exceptions;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Dastchin.Domain.Entities.Carts;
 
 namespace Dastchin.Infrastructure.Persistence;
 
@@ -14,10 +18,33 @@ public sealed class UnitOfWork : IUnitOfWork
         _context = context;
     }
 
-    // Persist all tracked changes in a single transaction.
-    public Task<int> SaveChangesAsync(
+    public async Task<int> SaveChangesAsync(
         CancellationToken cancellationToken = default)
     {
-        return _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            return await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (IsCartUniqueConstraintViolation(exception))
+        {
+            // Detach failed cart entities from the change tracker.
+            foreach (var entry in _context.ChangeTracker.Entries<Cart>())
+            {
+                entry.State = EntityState.Detached;
+            }
+
+            throw new CartAlreadyExistsException();
+        }
+    }
+
+    private static bool IsCartUniqueConstraintViolation(
+        DbUpdateException exception)
+    {
+        return exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "IX_Carts_CustomerId"
+        };
     }
 }

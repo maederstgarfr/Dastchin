@@ -1,7 +1,6 @@
 using Dastchin.Web.Components;
 using Dastchin.Infrastructure;
-using Dastchin.Application.Abstractions.Persistence;
-using Dastchin.Application.Abstractions.Persistence.Repositories;
+using Dastchin.Application;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -10,6 +9,7 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 // Register infrastructure services.
+builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
 var app = builder.Build();
