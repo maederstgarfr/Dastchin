@@ -43,7 +43,7 @@ public sealed class AddToCartCommandHandler
                 "Quantity must be greater than zero.");
 
         // Ensure the user is authenticated.
-        var userId = _currentUserService.UserId;
+        var userId = await _currentUserService.GetUserIdAsync();
 
         if (userId is null)
             throw new ForbiddenException(

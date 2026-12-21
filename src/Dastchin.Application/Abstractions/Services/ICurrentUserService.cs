@@ -1,3 +1,4 @@
+
 namespace Dastchin.Application.Abstractions.Services;
 
 /// <summary>
@@ -5,9 +6,5 @@ namespace Dastchin.Application.Abstractions.Services;
 /// </summary>
 public interface ICurrentUserService
 {
-    Guid? UserId { get; }
-
-    bool IsAuthenticated { get; }
-
-    bool IsInRole(string role);
+    Task<Guid?> GetUserIdAsync();
 }
