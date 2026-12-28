@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Identity;
 using Dastchin.Web.Services;
 using Dastchin.Application.Abstractions.Services;
 using Microsoft.AspNetCore.Components.Authorization;
+using Dastchin.Web.Endpoints;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -75,5 +76,7 @@ app.MapStaticAssets();
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
+
+app.MapAccountEndpoints();
 
 app.Run();
