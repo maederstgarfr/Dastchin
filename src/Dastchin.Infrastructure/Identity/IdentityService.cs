@@ -21,6 +21,7 @@ public sealed class IdentityService : IIdentityService
         _signInManager = signInManager;
     }
 
+    
     public async Task<Result<Guid>> RegisterAsync(
         string email,
         string password)
@@ -31,19 +32,37 @@ public sealed class IdentityService : IIdentityService
             Email = email
         };
 
-        var result = await _userManager.CreateAsync(user, password);
+        var createResult = await _userManager.CreateAsync(user, password);
 
-        if (!result.Succeeded)
+        if (!createResult.Succeeded)
         {
             var errors = string.Join(
                 "; ",
-                result.Errors.Select(error => error.Description));
+                createResult.Errors.Select(error => error.Description));
 
             return Result<Guid>.Failure(errors);
         }
 
+        var roleResult = await _userManager.AddToRoleAsync(
+            user,
+            "Customer");
+
+        if (!roleResult.Succeeded)
+        {
+            var errors = string.Join(
+                "; ",
+                roleResult.Errors.Select(error => error.Description));
+
+            // Remove the newly created user if role assignment fails.
+            await _userManager.DeleteAsync(user);
+
+            return Result<Guid>.Failure(
+                $"User registration failed while assigning the Customer role: {errors}");
+        }
+
         return Result<Guid>.Success(user.Id);
     }
+
 
     public async Task<Result<Guid>> LoginAsync(
         string email,

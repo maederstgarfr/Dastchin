@@ -8,6 +8,8 @@ using Dastchin.Web.Services;
 using Dastchin.Application.Abstractions.Services;
 using Microsoft.AspNetCore.Components.Authorization;
 using Dastchin.Web.Endpoints;
+using Dastchin.Infrastructure.Identity;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,6 +23,7 @@ builder.Services.AddInfrastructure(builder.Configuration);
 
 // Register Blazor authentication state services.
 builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 
 // Configure authentication.
@@ -35,6 +38,7 @@ builder.Services
 
         options.DefaultSignInScheme =
             IdentityConstants.ApplicationScheme;
+            
     })
     .AddCookie(IdentityConstants.ApplicationScheme, options =>
     {
@@ -48,11 +52,45 @@ builder.Services
 
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = true;
+        options.Events.OnRedirectToLogin = context =>
+    {
+        context.Response.StatusCode =
+            StatusCodes.Status401Unauthorized;
+
+        return Task.CompletedTask;
+    };
+
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        context.Response.StatusCode =
+            StatusCodes.Status403Forbidden;
+
+        return Task.CompletedTask;
+    };
     });
 
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
+// Seed application roles and system owner.
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    var serviceProvider = scope.ServiceProvider;
+
+    var roleManager = serviceProvider
+        .GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+
+    await RoleSeeder.SeedAsync(roleManager);
+
+    var userManager = serviceProvider
+        .GetRequiredService<UserManager<ApplicationUser>>();
+
+    var adminOptions = serviceProvider
+        .GetRequiredService<IOptions<AdminBootstrapOptions>>();
+
+    await AdminSeeder.SeedAsync(userManager, adminOptions);
+}
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())

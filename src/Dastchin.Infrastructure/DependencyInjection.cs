@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Dastchin.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Dastchin.Application.Abstractions.Services;
+
 namespace Dastchin.Infrastructure;
 
 /// <summary>
@@ -23,6 +24,9 @@ public static class DependencyInjection
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(
                 configuration.GetConnectionString("DefaultConnection")));
+
+        services.Configure<AdminBootstrapOptions>(
+        configuration.GetSection(AdminBootstrapOptions.SectionName));
 
         // Register ASP.NET Core Identity.
         services

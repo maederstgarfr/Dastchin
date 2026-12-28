@@ -1,10 +1,11 @@
-
+using Dastchin.Application.Abstractions.Services;
 using System.Security.Claims;
 using Dastchin.Application.Features.Accounts.Commands.Login;
 using Dastchin.Application.Features.Accounts.Commands.Register;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Dastchin.Infrastructure.Identity;
 
 namespace Dastchin.Web.Endpoints;
 
@@ -23,15 +24,38 @@ public static class AccountEndpoints
             .WithTags("Accounts")
             .AllowAnonymous();
 
-        app.MapGet("/api/accounts/me", (ClaimsPrincipal user) =>
+        app.MapPost("/api/accounts/logout", (Delegate)LogoutAsync)
+            .WithName("LogoutAccount")
+            .WithTags("Accounts")
+            .RequireAuthorization();
+
+        app.MapGet("/api/accounts/me", async (ICurrentUserService currentUserService) =>
+        {
+            var userId = await currentUserService.GetUserIdAsync();
+
+            if (userId is null)
+                return Results.Unauthorized();
+
+            return Results.Ok(new
+            {
+                userId
+            });
+        })
+        .WithName("GetCurrentAccount")
+        .WithTags("Accounts")
+        .RequireAuthorization();
+
+        app.MapGet("/api/accounts/admin-test", () =>
         {
             return Results.Ok(new
             {
-                userId = user.FindFirstValue(ClaimTypes.NameIdentifier),
-                email = user.FindFirstValue(ClaimTypes.Email)
+                message = "Admin authorization successful."
             });
         })
-        .RequireAuthorization();
+        .WithName("AdminAuthorizationTest")
+        .WithTags("Accounts")
+        .RequireAuthorization(policy => policy.RequireRole("Admin"));
+        
         return app;
 
     }
@@ -66,11 +90,13 @@ public static class AccountEndpoints
             new { userId = result.Value });
     }
 
+    
     private static async Task<IResult> LoginAsync(
         [FromBody] LoginCommand command,
         LoginCommandHandler handler,
         LoginCommandValidator validator,
-        HttpContext httpContext)
+        UserManager<ApplicationUser> userManager,
+        SignInManager<ApplicationUser> signInManager)
     {
         var validationResult = await validator.ValidateAsync(command);
 
@@ -90,27 +116,30 @@ public static class AccountEndpoints
         if (!result.IsSuccess)
             return Results.Unauthorized();
 
-        var claims = new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, result.Value.ToString()),
-            new(ClaimTypes.Name, command.Email),
-            new(ClaimTypes.Email, command.Email)
-        };
+        var user = await userManager.FindByIdAsync(
+            result.Value.ToString());
 
-        var identity = new ClaimsIdentity(
-            claims,
-            IdentityConstants.ApplicationScheme);
+        if (user is null)
+            return Results.Unauthorized();
 
-        var principal = new ClaimsPrincipal(identity);
-
-        await httpContext.SignInAsync(
-            IdentityConstants.ApplicationScheme,
-            principal);
+        await signInManager.SignInAsync(
+            user,
+            isPersistent: false);
 
         return Results.Ok(new
         {
             userId = result.Value,
             message = "Login successful."
         });
+    }
+
+
+    private static async Task<IResult> LogoutAsync(
+        HttpContext httpContext)
+    {
+        await httpContext.SignOutAsync(
+            IdentityConstants.ApplicationScheme);
+
+        return Results.NoContent();
     }
 }
